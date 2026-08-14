@@ -123,7 +123,29 @@ else:
 
 # --- TAB 1 DISPLAY ---
 with tab1:
-    col1, col2 = st.columns([3, 1])
+    # Results Summary Box
+    st.subheader("📋 Results Summary & Code Limits (Major Axis - Uniaxial)")
+    
+    summary_col1, summary_col2, summary_col3 = st.columns(3)
+    with summary_col1:
+        st.markdown("**Applied Demands (Factored)**")
+        st.write(f"Axial Load (P_u): {P_u_input:.2f} kN")
+        st.write(f"Major Moment (M_ux): {M_ux_input:.2f} kNm")
+    with summary_col2:
+        st.markdown("**Design Capacity Limits**")
+        st.write(f"Max P_n (φ): {phi_P_max:.2f} kN")
+        st.write(f"Max M_ux (φ): {allowable_m_x:.2f} kNm")
+    with summary_col3:
+        st.markdown("**Code Requirements & Ratios**")
+        if P_u_input > 0:
+            axial_ratio = (P_u_input / phi_P_max) * 100
+            moment_ratio = (abs(M_ux_input) / allowable_m_x) * 100 if allowable_m_x > 0 else 0
+            st.write(f"Axial Utilization: {axial_ratio:.1f}%")
+            st.write(f"Moment Utilization: {moment_ratio:.1f}%")
+    
+    st.markdown("---")
+    
+    col1, col2 = st.columns([1, 0.5])
     with col1:
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=df_x['M_n'], y=df_x['P_n'], name="Nominal Curve (Pn-Mn)", line=dict(color='lightgray', dash='dash')))
@@ -136,7 +158,14 @@ with tab1:
         if is_safe: st.success("🟢 PASS: Uniaxial Safe")
         else: st.error("🔴 FAIL: Section Overstressed")
         st.metric("Compression Limit Cap", f"{phi_P_max:.1f} kN")
+        
+        # Slenderness Check with Warning
         st.write(f"**Slenderness ratio:** {slenderness_ratio:.1f} / Limit: {slenderness_limit:.1f}")
+        if is_slender:
+            st.warning(f"⚠️ SLENDER COLUMN: Ratio exceeds limit. Moment magnification applies (ACI 318 Section 6.6)")
+        else:
+            st.info(f"✓ Non-slender column: Direct analysis method acceptable")
+        
         st.caption(evaluation_msg)
 
 # ==========================================
@@ -175,203 +204,197 @@ with tab2:
         else:
             s_final_design = s_code_limit
             
-        s_final_design = np.floor(s_final_design / 25.0) * 25.0
-        
-        # --- ENFORCE CONSTRUCTIBLE GAP PROTECTION ---
-        min_clear_allowed = (4.0 / 3.0) * 20.0
-        min_center_spacing = min_clear_allowed + d_stirrup
-        
-        if s_final_design < min_center_spacing:
-            spacing_too_tight = True
-            s_final_design = 50.0  
-        else:
-            spacing_too_tight = False
-            s_final_design = max(50.0, s_final_design)
-            
-    V_s_actual_kn = (A_v * f_y * d2) / (s_final_design * 1000.0)
-    phi_V_s_kn = 0.75 * V_s_actual_kn
-    phi_V_n_kn = 0.75 * (V_c_kn + V_s_actual_kn)
-    is_shear_safe = (V_u_input <= phi_V_n_kn) and (not spacing_too_tight)
-
-    # --- Split View Layout ---
-    col_vis, col_calc = st.columns([1, 1])
+    s_final_design = np.floor(s_final_design / 25.0) * 25.0
+    s_final_design = max(50.0, s_final_design)
     
+    V_s_actual_kn = (A_v * f_y * d2) / (s_final_design * 1000.0)
+    phi_V_n_kn = 0.75 * (V_c_kn + V_s_actual_kn)
+    is_shear_safe = (V_u_input <= phi_V_n_kn)
+    
+    # Shear Results Summary Box
+    st.subheader("📋 Results Summary & Code Limits (Shear Design)")
+    
+    shear_col1, shear_col2, shear_col3, shear_col4 = st.columns(4)
+    with shear_col1:
+        st.markdown("**Applied Shear**")
+        st.write(f"V_u (Factored): {V_u_input:.2f} kN")
+    with shear_col2:
+        st.markdown("**Concrete Contribution**")
+        st.write(f"φV_c: {phi_V_c_kn:.2f} kN")
+        st.caption(f"(V_c = {V_c_kn:.2f} kN)")
+    with shear_col3:
+        st.markdown("**Steel Contribution**")
+        st.write(f"φV_s: {0.75 * V_s_actual_kn:.2f} kN")
+        st.caption(f"(V_s = {V_s_actual_kn:.2f} kN)")
+    with shear_col4:
+        st.markdown("**Total Capacity**")
+        st.write(f"φV_n: {phi_V_n_kn:.2f} kN")
+        utilization = (V_u_input / phi_V_n_kn * 100) if phi_V_n_kn > 0 else 0
+        st.caption(f"Util: {utilization:.1f}%")
+    
+    st.markdown("---")
+    
+    # Code Requirements Section
+    with st.expander("📐 Code Requirements & Spacing Limits", expanded=False):
+        code_col1, code_col2 = st.columns(2)
+        with code_col1:
+            st.markdown("**Spacing Limits (ACI 318)**")
+            st.write(f"• d/2: {s_max_d_2:.1f} mm")
+            st.write(f"• 16 × Long Bar: {s_max_long_bar:.1f} mm")
+            st.write(f"• 48 × Tie Dia: {s_max_stirrup:.1f} mm")
+            st.write(f"• Section Min: {s_max_dim:.1f} mm")
+        with code_col2:
+            st.markdown("**Design Spacing**")
+            st.write(f"Code Limit: {s_code_limit:.1f} mm")
+            st.write(f"**Final Design: D{d_stirrup} @ {s_final_design:.0f} mm**")
+            st.write(f"Stirrup Area (A_v): {A_v:.2f} mm²")
+            st.write(f"Eff. Depth (d): {d2:.1f} mm")
+    
+    st.markdown("---")
+
+    col_vis, col_calc = st.columns([1, 1])
     with col_vis:
-        st.subheader("Live CAD Cross-Section Drawing")
+        st.subheader("Live CAD Drawing")
         fig_sect = go.Figure()
-        
         fig_sect.add_shape(type="rect", x0=0, y0=0, x1=b, y1=h, line=dict(color="Gray", width=3), fillcolor="rgba(128,128,128,0.15)")
         fig_sect.add_shape(type="rect", x0=clear_cover, y0=clear_cover, x1=b-clear_cover, y1=h-clear_cover, line=dict(color="Crimson", width=2))
-        
-        if n_top > 1:
-            x_top = np.linspace(clear_cover + d_stirrup + d_top/2, b - (clear_cover + d_stirrup + d_top/2), int(n_top))
-            y_top = np.full_like(x_top, h - d1)
-            fig_sect.add_trace(go.Scatter(x=x_top, y=y_top, mode='markers', name=f"Top: {int(n_top)}×D{d_top}", marker=dict(color='DarkSlateGray', size=d_top*1.2, symbol='circle')))
-        if n_bot > 1:
-            x_bot = np.linspace(clear_cover + d_stirrup + d_bot/2, b - (clear_cover + d_stirrup + d_bot/2), int(n_bot))
-            y_bot = np.full_like(x_bot, d1)
-            fig_sect.add_trace(go.Scatter(x=x_bot, y=y_bot, mode='markers', name=f"Bottom: {int(n_bot)}×D{d_bot}", marker=dict(color='Black', size=d_bot*1.2, symbol='circle')))
-
-        fig_sect.update_layout(
-            xaxis=dict(range=[-20, b+20], constrain="domain", showgrid=False, zeroline=False),
-            yaxis=dict(range=[-20, h+20], scaleanchor="x", scaleratio=1, showgrid=False, zeroline=False),
-            width=400, height=400, showlegend=True, margin=dict(l=20, r=20, t=20, b=20),
-            paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)"
-        )
+        x_top = np.linspace(clear_cover+d_stirrup+d_top/2, b-(clear_cover+d_stirrup+d_top/2), int(n_top))
+        fig_sect.add_trace(go.Scatter(x=x_top, y=np.full_like(x_top, h-d1), mode='markers', marker=dict(color='DarkSlateGray', size=12)))
+        x_bot = np.linspace(clear_cover+d_stirrup+d_bot/2, b-(clear_cover+d_stirrup+d_bot/2), int(n_bot))
+        fig_sect.add_trace(go.Scatter(x=x_bot, y=np.full_like(x_bot, d1), mode='markers', marker=dict(color='Black', size=12)))
+        fig_sect.update_layout(xaxis=dict(range=[-20, b+20], showgrid=False), yaxis=dict(range=[-20, h+20], scaleanchor="x", scaleratio=1, showgrid=False), width=350, height=350, showlegend=False)
         st.plotly_chart(fig_sect, use_container_width=False)
-        st.caption(f"📐 Geometry: d'={d1:.1f} mm | d={d2:.1f} mm | Effective shear width b={b} mm")
-
     with col_calc:
-        st.subheader("Shear Diagnostics & Code Rules")
-        if spacing_too_tight:
-            st.error("🔴 CRITICAL COUPLING FAILURE: Required stirrup spacing is too dense for aggregate pouring! Increase dimensions (b or h).")
-        elif is_shear_safe:
-            st.success(f"🟢 PASS: Total Shear Capacity is ADEQUATE under D{d_stirrup}-{s_final_design:.0f}")
-        else:
-            st.error("🔴 FAIL: Total Shear Capacity is INADEQUATE! Decrease link spacing or scale up dimensions.")
-            
-        st.metric("Factored Shear Demand (Vu)", f"{V_u_input:.1f} kN")
-        st.metric("TOTAL DESIGN CAPACITY (phi Vn)", f"{phi_V_n_kn:.2f} kN")
-        
-        if spacing_too_tight:
-            st.warning("⚠️ Execution Blocked: Cannot recommend an unconstructible layout.")
-        else:
-            st.info(f"💡 **Recommended Detailing Layout:** Install **D{d_stirrup}** stirrups spaced at **{s_final_design:.0f} mm** centers (e.g., **D{d_stirrup}-{s_final_design:.0f}**).")
-        
-        st.markdown("---")
-        st.markdown("### Step-by-Step Shear Math Run")
-        st.write(f"**1. Gross Structural Area (\(A_g\)):** {A_g:,} mm²")
-        st.write(f"**2. Compression Enhancer:** {axial_enhancement_factor:.4f}")
-        st.write(f"**3. Concrete Strength (\(\\phi V_c\)):** {phi_V_c_kn:.2f} kN")
-        st.write(f"**4. Stirrup Strength (\(\\phi V_s\)):** {phi_V_s_kn:.2f} kN")
-        st.write(f"**5. Combined Resistance (\(\\phi V_n\)):** {phi_V_n_kn:.2f} kN")
-        
-        st.markdown("---")
-        st.markdown("### Max Code Spacing Caps")
-        st.write(f"* Based on Depth (\(d/2\)): **{s_max_d_2:.1f} mm**")
-        st.write(f"* Based on Main Bar: **{s_max_long_bar:.1f} mm**")
-        st.write(f"* Based on Stirrup: **{s_max_stirrup:.1f} mm**")
-        st.write(f"* Based on Min Dimension: **{s_max_dim:.1f} mm**")
-        st.markdown(f"**Governing Code Cap:** `{s_code_limit:.1f} mm`")
+        st.subheader("Shear Diagnostics")
+        if is_shear_safe: st.success(f"🟢 PASS: Adequate under D{d_stirrup}-{s_final_design:.0f}")
+        else: st.error("🔴 FAIL: Shear Capacity Deficit!")
+        st.metric("Shear Demand (Vu)", f"{V_u_input:.1f} kN")
+        st.metric("Design Shear Capacity (phi Vn)", f"{phi_V_n_kn:.2f} kN")
 
 # ==========================================
-# TAB 3 CONTENT: BIAXIAL LOADING ANALYSIS WITH 3D INTERACTION DIAGRAM
+# TAB 3 CONTENT: PART 1 - ACCURATE BIAXIAL INTERACTION SPACE
 # ==========================================
 with tab3:
     st.header("Biaxial Intersect Engineering Evaluation & 3D Failure Surface")
     st.write("Visualizing your section's total structural boundary across a combined 3D interaction space.")
     
-    # 1. Obtain strict pure concentric nominal squash load (P_n0)
     P_n0 = df_x['P_n'].max() 
-    phi_P_n0 = 0.65 * P_n0
     
-    # 2. Extract Uni-axial Moment limits matching current user P_u demand layer
-    phi_P_array = df_x['phi_P_n'].values
-    M_nx_allowable = np.interp(P_u_input, phi_P_array, df_x['M_n'].values)
-    M_ny_allowable = np.interp(P_u_input, df_y_curve['phi_P_n'].values, df_y_curve['M_n'].values)
-    
-    # 3. Inverse lookup of nominal P_nx capacity based on user M_ux demand
-    P_nx_nominal = np.interp(M_ux_input / 0.65, df_x['M_n'].values, df_x['P_n'].values)
-    P_ny_nominal = np.interp(M_uy_input / 0.65, df_y_curve['M_n'].values, df_y_curve['P_n'].values)
-    
-    # 4. Core Execution of Bresler's Reciprocal Equation Formula
-    if P_nx_nominal <= 0 or P_ny_nominal <= 0:
+    if P_u_input > phi_P_max or P_u_input < df_x['phi_P_n'].min():
         biaxial_safe = False
-        bresler_msg = "Demand actions scale completely out of safe structural coordinate bounds."
-        phi_P_nb_combined = 0.0
+        bresler_msg = "🔴 FAIL: Factored axial load exceeds absolute cross-sectional limit boundaries!"
+        phi_M_nx_max = 0.0
+        phi_M_ny_max = 0.0
+        utilization_3d = 0.0
     else:
-        inv_P_nb = (1.0 / P_nx_nominal) + (1.0 / P_ny_nominal) - (1.0 / P_n0)
-        P_nb_combined = 1.0 / inv_P_nb
-        phi_P_nb_combined = min(0.65 * P_nb_combined, phi_P_max)
-        biaxial_safe = P_u_input <= phi_P_nb_combined
-        bresler_msg = f"Combined Biaxial Capacity at this eccentricity path is {phi_P_nb_combined:.2f} kN."
+        sorted_x = df_x.sort_values('phi_P_n')
+        sorted_y = df_y_curve.sort_values('phi_P_n')
         
-    # --- Split View: Diagnostics on Left, 3D Graph on Right ---
-    col_b_text, col_b_graph = st.columns([1, 2])
-    
-    with col_b_text:
-        st.subheader("Bresler Reciprocal Check")
-        if biaxial_safe:
-            st.success("🟢 PASS: Column satisfies Biaxial load demands.")
+        phi_M_nx_max = np.interp(P_u_input, sorted_x['phi_P_n'].values, sorted_x['phi_M_n'].values)
+        phi_M_ny_max = np.interp(P_u_input, sorted_y['phi_P_n'].values, sorted_y['phi_M_n'].values)
+        
+        if phi_M_nx_max <= 0 or phi_M_ny_max <= 0:
+            biaxial_safe = False
+            bresler_msg = "🔴 FAIL: Pure axial stresses completely exhaust structural capacity."
+            utilization_3d = 999.0
         else:
-            st.error("🔴 FAIL: Section Overstressed under combined biaxial actions!")
+            # TRUE STRUCTURAL CHECK: Linear interaction profile formula (Bresler contour at alpha=1)
+            utilization_3d = (M_ux_input / phi_M_nx_max) + (M_uy_input / phi_M_ny_max)
+            biaxial_safe = (utilization_3d <= 1.0)
             
-        st.metric("Applied Load Demand (P_u)", f"{P_u_input:.1f} kN")
-        st.metric("Biaxial Combined Capacity (phi Pn)", f"{phi_P_nb_combined:.2f} kN")
-        st.caption(f"Analysis Verdict: {bresler_msg}")
+            if biaxial_safe:
+                bresler_msg = f"🟢 PASS: Load combination point falls safely inside the combined 3D capacity shell."
+            else:
+                bresler_msg = "🔴 FAIL: Point falls outside the combined 3D interaction envelope boundary surface walls!"
+
+    # Biaxial Results Summary Box
+    st.subheader("📋 Results Summary & Code Limits (Biaxial Interaction)")
+    
+    biaxial_col1, biaxial_col2, biaxial_col3 = st.columns(3)
+    with biaxial_col1:
+        st.markdown("**Applied Loads (Factored)**")
+        st.write(f"P_u: {P_u_input:.2f} kN")
+        st.write(f"M_ux: {M_ux_input:.2f} kNm")
+        st.write(f"M_uy: {M_uy_input:.2f} kNm")
+    with biaxial_col2:
+        st.markdown("**Uniaxial Capacities**")
+        st.write(f"φM_nx (Major): {phi_M_nx_max:.2f} kNm")
+        st.write(f"φM_ny (Minor): {phi_M_ny_max:.2f} kNm")
+        st.write(f"φP_n (Axial): {phi_P_max:.2f} kN")
+    with biaxial_col3:
+        st.markdown("**Interaction Check**")
+        st.write(f"Bresler Index: {utilization_3d:.3f}")
+        st.write(f"Limit (Code): ≤ 1.000")
+        margin = (1.0 - utilization_3d) * 100 if biaxial_safe else (utilization_3d - 1.0) * 100
+        if biaxial_safe:
+            st.write(f"**Reserve Margin: {margin:.1f}%**")
+        else:
+            st.write(f"**Excess: {margin:.1f}%**")
+    
+    st.markdown("---")
+    
+    # Code Formula Section
+    with st.expander("📐 Design Code Basis (Bresler Reciprocal Load Formula)", expanded=False):
+        st.markdown("""
+        **ACI 318-19 Section 22.9.2 - Biaxial Bending:**
+        
+        The Bresler reciprocal load method checks biaxial interaction using:
+        $$\\frac{M_{ux}}{\\phi M_{nx}} + \\frac{M_{uy}}{\\phi M_{ny}} \\leq 1.0$$
+        
+        Where:
+        - $M_{ux}$ = Factored moment about major axis (kNm)
+        - $M_{uy}$ = Factored moment about minor axis (kNm)  
+        - $\\phi M_{nx}$ = Design moment capacity, major axis at applied $P_u$
+        - $\\phi M_{ny}$ = Design moment capacity, minor axis at applied $P_u$
+        
+        **Your Results:**
+        $$\\frac{""" + f"{M_ux_input:.3f}" + """}{""" + f"{phi_M_nx_max:.3f}" + """} + \\frac{""" + f"{M_uy_input:.3f}" + """}{""" + f"{phi_M_ny_max:.3f}" + """} = """ + f"{utilization_3d:.3f}" + """$$
+        """)
+    
+    st.markdown("---")
+
+    col_b_text, col_b_graph = st.columns([1, 1.5])
+    with col_b_text:
+        st.subheader("Biaxial Envelope Safety Status")
+        if biaxial_safe: 
+            st.success("🟢 PASS: Column satisfies Biaxial load demands.")
+        else: 
+            st.error(bresler_msg)
+        st.metric("Applied Axial Demand (P_u)", f"{P_u_input:.1f} kN")
+        st.metric("Biaxial Combined Interaction Index", f"{utilization_3d:.2f}", 
+                  delta=f"{(utilization_3d - 1.0)*100:.1f}% Overcapacity" if not biaxial_safe else f"{(1.0 - utilization_3d)*100:.1f}% Margin Reserve",
+                  delta_color="inverse")
         
         st.markdown("---")
-        st.subheader("Biaxial Utilization Ratios")
-        phi_M_nx = 0.65 * M_nx_allowable
-        phi_M_ny = 0.65 * M_ny_allowable
-        
-        ratio_x = M_ux_input / phi_M_nx if phi_M_nx > 0 else 0
-        ratio_y = M_uy_input / phi_M_ny if phi_M_ny > 0 else 0
-        combined_contour_index = ratio_x + ratio_y
-        
-        st.write(f"* Major Axis M_ux Demand / Capacity: {M_ux_input:.2f} / {phi_M_nx:.2f} kNm")
-        st.write(f"* Minor Axis M_uy Demand / Capacity: {M_uy_input:.2f} / {phi_M_ny:.2f} kNm")
-        
-        if combined_contour_index <= 1.0:
-            st.info(f"📈 Combined Contour Index is **{combined_contour_index:.2f} ≤ 1.0** (Satisfied).")
-        else:
-            st.warning(f"📉 Combined Contour Index is **{combined_contour_index:.2f} > 1.0** (Overstressed).")
-
+        st.subheader("Planar Slicing Utilization Ratios")
+        st.write(f"* Major Axis M_ux Demand / Capacity: **{M_ux_input:.2f} / {phi_M_nx_max:.2f} kNm**")
+        st.write(f"* Minor Axis M_uy Demand / Capacity: **{M_uy_input:.2f} / {phi_M_ny_max:.2f} kNm**")
     with col_b_graph:
         st.subheader("Interactive 3D Failure Surface Mesh")
-        
-        # --- Generate 3D Mathematical Surface Shell Mesh Points ---
-        # We sample slices of the axial load range, and generate elliptical moment profiles for each layer
         p_slices = np.linspace(df_x['phi_P_n'].min(), phi_P_max, 40)
-        
-        mesh_mx = []
-        mesh_my = []
-        mesh_pu = []
+        mesh_mx, mesh_my, mesh_pu = [], [], []
         
         for p_val in p_slices:
-            # Look up pure uniaxial limits at this specific axial height
             mx_lim = np.interp(p_val, df_x['phi_P_n'].values, df_x['phi_M_n'].values)
             my_lim = np.interp(p_val, df_y_curve['phi_P_n'].values, df_y_curve['phi_M_n'].values)
             
-            # Form an elliptical ring contour slice mapping 360 angular sectors
-            angles = np.linspace(0, 2 * np.pi, 36)
-            for theta in angles:
-                mesh_mx.append(mx_lim * np.cos(theta))
-                mesh_my.append(my_lim * np.sin(theta))
-                mesh_pu.append(p_val)
+            if mx_lim > 0 and my_lim > 0:
+                for theta in np.linspace(0, 2 * np.pi, 72):
+                    # PATCH FIX: Apply cross-axis reduction to the plotting coordinates
+                    # This pinches the 3D red surface inward along the diagonals to show the real capacity dome
+                    cos_t = np.cos(theta)
+                    sin_t = np.sin(theta)
+                    radial_modifier = 1.0 / (abs(cos_t) / mx_lim + abs(sin_t) / my_lim) if (mx_lim > 0 and my_lim > 0) else 0.0
+                    
+                    mesh_mx.append(radial_modifier * cos_t)
+                    mesh_my.append(radial_modifier * sin_t)
+                    mesh_pu.append(p_val)
                 
-        # --- Build 3D Plotly Figure ---
         fig_3d = go.Figure()
+        # Draw the real pinched structural failure surface dome
+        fig_3d.add_trace(go.Mesh3d(x=mesh_mx, y=mesh_my, z=mesh_pu, alphahull=0, opacity=0.30, color='darkred', showscale=False, name="Biaxial Boundary"))
+        # Plot the active demand load coordinate
+        fig_3d.add_trace(go.Scatter3d(x=[M_ux_input], y=[M_uy_input], z=[P_u_input], mode='markers', name="Load Demand Point", marker=dict(color='blue' if biaxial_safe else 'orange', size=8, symbol='diamond')))
         
-        # Plot the semi-transparent 3D envelope structure skin
-        fig_3d.add_trace(go.Mesh3d(
-            x=mesh_mx, y=mesh_my, z=mesh_pu,
-            alphahull=0,
-            opacity=0.25,
-            color='darkred',
-            name='3D Design Envelope (phi Pn)',
-            showscale=False
-        ))
-        
-        # Plot the active floating demand target point coordinate
-        fig_3d.add_trace(go.Scatter3d(
-            x=[M_ux_input], y=[M_uy_input], z=[P_u_input],
-            mode='markers',
-            name='Applied Loading (Mux, Muy, Pu)',
-            marker=dict(color='blue' if biaxial_safe else 'orange', size=8, symbol='diamond')
-        ))
-        
-        # Configure advanced 3D orbital boundaries look layout scene
-        fig_3d.update_layout(
-            scene=dict(
-                xaxis_title='Moment M_ux (Major kNm)',
-                yaxis_title='Moment M_uy (Minor kNm)',
-                zaxis_title='Axial Load P_u (kN)',
-                aspectmode='manual',
-                aspectratio=dict(x=1, y=1, z=1.2)
-            ),
-            height=600,
-            margin=dict(l=0, r=0, t=30, b=0),
-            legend=dict(yanchor="top", y=0.95, xanchor="left", x=0.05)
-        )
+        fig_3d.update_layout(scene=dict(xaxis_title='M_ux (Major kNm)', yaxis_title='M_uy (Minor kNm)', zaxis_title='P_u (kN)', aspectratio=dict(x=1, y=1, z=1.2)), height=500, margin=dict(l=0, r=0, t=10, b=0))
         st.plotly_chart(fig_3d, use_container_width=True)
