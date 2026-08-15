@@ -221,11 +221,11 @@ with tab1:
     col1, col2 = st.columns([1, 0.5])
     with col1:
         fig = go.Figure()
-        fig.add_trace(go.Scatter(x=df_x['M_n'], y=df_x['P_n'], name="Nominal curve", line=dict(color='red', dash='dash')))
-        fig.add_trace(go.Scatter(x=df_x_clipped['phi_M_n'], y=df_x_clipped['phi_P_n'], name="Design envelope", line=dict(color='blue', width=3)))
+        fig.add_trace(go.Scatter(x=df_x['M_n'], y=df_x['P_n'], name="Nominal curve", line=dict(color='gray', dash='dash')))
+        fig.add_trace(go.Scatter(x=df_x_clipped['phi_M_n'], y=df_x_clipped['phi_P_n'], name="Design envelope", line=dict(color='#00BFFF', width=3)))
         fig.add_trace(go.Scatter(x=[balanced_x['M_n']], y=[balanced_x['P_n']], mode='markers', name='Bal. Nom', marker=dict(color='yellow', size=9, symbol='cross')))
-        fig.add_trace(go.Scatter(x=[balanced_x['phi_M_n']], y=[balanced_x['phi_P_n']], mode='markers', name='Bal. φ', marker=dict(color='yellow', size=9, symbol='cross')))
-        fig.add_trace(go.Scatter(x=[M_ux_magnified], y=[P_u_input], name="Demand load", marker=dict(color='blue' if is_safe else 'orange', size=14, symbol='diamond')))
+        fig.add_trace(go.Scatter(x=[balanced_x['phi_M_n']], y=[balanced_x['phi_P_n']], mode='markers', name='Bal. φ', marker=dict(color='#FFD700', size=9, symbol='cross')))
+        fig.add_trace(go.Scatter(x=[M_ux_magnified], y=[P_u_input], name="Demand load", marker=dict(color='blue' if is_safe else 'red', size=14, symbol='diamond')))
         fig.update_layout(
             xaxis=dict(
                 title="Bending Moment M_ux (kNm)",
