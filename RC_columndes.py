@@ -225,7 +225,7 @@ with tab1:
         fig.add_trace(go.Scatter(x=df_x_clipped['phi_M_n'], y=df_x_clipped['phi_P_n'], name="Design envelope", line=dict(color='#00BFFF', width=3)))
         fig.add_trace(go.Scatter(x=[balanced_x['M_n']], y=[balanced_x['P_n']], mode='markers', name='Bal. Nom', marker=dict(color='#FFD700', size=9, symbol='cross')))
         fig.add_trace(go.Scatter(x=[balanced_x['phi_M_n']], y=[balanced_x['phi_P_n']], mode='markers', name='Bal. φ', marker=dict(color='#FFD700', size=9, symbol='cross')))
-        fig.add_trace(go.Scatter(x=[M_ux_magnified], y=[P_u_input], name="Demand load", marker=dict(color='green' if is_safe else 'red', size=14, symbol='diamond')))
+        fig.add_trace(go.Scatter(x=[M_ux_magnified], y=[P_u_input], name="Demand load", marker=dict(color='#6EE7B7' if is_safe else 'red', size=14, symbol='diamond')))
         fig.update_layout(
             xaxis=dict(
                 title="Bending Moment M_ux (kNm)",
