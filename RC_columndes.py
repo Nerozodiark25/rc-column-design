@@ -222,7 +222,7 @@ with tab1:
     with col1:
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=df_x['M_n'], y=df_x['P_n'], name="Nominal curve", line=dict(color='red', dash='dash')))
-        fig.add_trace(go.Scatter(x=df_x_clipped['phi_M_n'], y=df_x_clipped['phi_P_n'], name="Design envelope", line=dict(color='darkred', width=3)))
+        fig.add_trace(go.Scatter(x=df_x_clipped['phi_M_n'], y=df_x_clipped['phi_P_n'], name="Design envelope", line=dict(color='darkblue', width=3)))
         fig.add_trace(go.Scatter(x=[balanced_x['M_n']], y=[balanced_x['P_n']], mode='markers', name='Bal. Nom', marker=dict(color='yellow', size=9, symbol='cross')))
         fig.add_trace(go.Scatter(x=[balanced_x['phi_M_n']], y=[balanced_x['phi_P_n']], mode='markers', name='Bal. φ', marker=dict(color='yellow', size=9, symbol='cross')))
         fig.add_trace(go.Scatter(x=[M_ux_magnified], y=[P_u_input], name="Demand load", marker=dict(color='blue' if is_safe else 'orange', size=14, symbol='diamond')))
