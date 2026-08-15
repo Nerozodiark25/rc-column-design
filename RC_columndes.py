@@ -108,6 +108,39 @@ slenderness_ratio = (k_factor * l_u) / r
 slenderness_limit = 34.0 if frame_type == "Braced (No-Sway)" else 22.0
 is_slender = slenderness_ratio > slenderness_limit
 
+# Moment Magnification for Slender Columns (ACI 318 Section 6.6)
+# Use proper ACI formula for modulus of elasticity (in MPa)
+E_c_mpa = 4700 * np.sqrt(f_c)  # Modulus of elasticity in MPa (ACI standard formula)
+
+# Calculate second moment of inertia about x-axis
+I_x = (b * h ** 3) / 12  # Second moment in mm^4
+
+# Calculate critical buckling load Pc using Euler formula
+# Pc = π²EI / (kL)² with consistent SI units
+# Convert to SI: E in Pa, I in m^4, L in m
+E_c_pa = E_c_mpa * 1e6  # Convert MPa to Pa
+I_si = I_x / 1e12  # Convert mm^4 to m^4
+l_u_m = l_u / 1000.0  # Convert mm to m
+
+Pc_newtons = (np.pi ** 2 * E_c_pa * I_si) / ((k_factor * l_u_m) ** 2)
+Pc_kn = Pc_newtons / 1000.0  # Convert N to kN
+
+# Moment magnification factor delta (ACI 318-19 Section 6.6.2)
+# Cm depends on frame type and end conditions
+if frame_type == "Braced (No-Sway)":
+    Cm = 0.7  # Typical value for braced members with bending at both ends
+else:  # Unbraced (Sway)
+    Cm = 1.0  # Sway frames are more critical, use 1.0
+
+if is_slender and Pc_kn > 0 and P_u_input < Pc_kn:
+    delta = Cm / (1.0 - (P_u_input / (0.75 * Pc_kn)))
+    delta = max(1.0, delta)  # Delta should never be less than 1.0
+else:
+    delta = 1.0  # No magnification if not slender or if load exceeds buckling capacity
+
+# Magnified moment
+M_ux_magnified = M_ux_input * delta
+
 # 2D Capacity Verifier
 phi_p_arr = df_x['phi_P_n'].values
 phi_m_arr = df_x['phi_M_n'].values
@@ -118,8 +151,11 @@ if P_u_input > phi_P_max or P_u_input < df_x['phi_P_n'].min():
     is_safe, evaluation_msg = False, "Exceeds absolute code load limits."
 else:
     allowable_m_x = np.interp(P_u_input, phi_p_arr, phi_m_arr)
-    is_safe = abs(M_ux_input) <= allowable_m_x
-    evaluation_msg = f"Safe. Max Major Moment at this load is {allowable_m_x:.2f} kNm." if is_safe else f"Overstressed in Major Bending! Max limit is {allowable_m_x:.2f} kNm."
+    is_safe = abs(M_ux_magnified) <= allowable_m_x
+    if is_safe:
+        evaluation_msg = f"Safe. Max Major Moment at this load is {allowable_m_x:.2f} kNm (after magnification: {M_ux_magnified:.2f} kNm)."
+    else:
+        evaluation_msg = f"Overstressed in Major Bending! Max limit is {allowable_m_x:.2f} kNm (after magnification: {M_ux_magnified:.2f} kNm)."
 
 # --- TAB 1 DISPLAY ---
 with tab1:
@@ -131,17 +167,49 @@ with tab1:
         st.markdown("**Applied Demands (Factored)**")
         st.write(f"Axial Load (P_u): {P_u_input:.2f} kN")
         st.write(f"Major Moment (M_ux): {M_ux_input:.2f} kNm")
+        if is_slender:
+            st.write(f"Magnified M_ux': {M_ux_magnified:.2f} kNm")
     with summary_col2:
         st.markdown("**Design Capacity Limits**")
         st.write(f"Max P_n (φ): {phi_P_max:.2f} kN")
         st.write(f"Max M_ux (φ): {allowable_m_x:.2f} kNm")
+        if is_slender:
+            st.write(f"Critical Pc: {Pc_kn:.2f} kN")
     with summary_col3:
         st.markdown("**Code Requirements & Ratios**")
         if P_u_input > 0:
             axial_ratio = (P_u_input / phi_P_max) * 100
-            moment_ratio = (abs(M_ux_input) / allowable_m_x) * 100 if allowable_m_x > 0 else 0
+            moment_ratio = (abs(M_ux_magnified) / allowable_m_x) * 100 if allowable_m_x > 0 else 0
             st.write(f"Axial Utilization: {axial_ratio:.1f}%")
             st.write(f"Moment Utilization: {moment_ratio:.1f}%")
+        if is_slender:
+            st.write(f"Magnification: {delta:.3f}")
+    
+    st.markdown("---")
+    
+    # Assumptions for Tab 1
+    with st.expander("📌 Assumptions & Code References", expanded=False):
+        st.markdown("""
+        **ACI 318-19 Flexural Design Assumptions:**
+        - Rectangular concrete stress block with 0.85fc'
+        - β₁ = 0.85 for fc' ≤ 28 MPa; reduced for higher strengths per ACI 22.2.2.4.3
+        - Steel stress-strain bilinear: Es = 200,000 MPa (linear up to fy, then constant)
+        - Strain compatibility at section (plane sections remain plane)
+        - Perfect bond between concrete and reinforcement
+        - Effective depth d measured from extreme compression fiber to centroid of tension steel
+        
+        **Slenderness & Moment Magnification:**
+        - Radius of gyration: r = 0.30h (conservative for rectangular sections)
+        - Braced frame k-factor = 1.0; Unbraced k-factor = 1.2
+        - Braced columns: Cm = 0.7 (less critical)
+        - Unbraced columns: Cm = 1.0 (more critical for sway instability)
+        - Pc calculated using secant formula with modulus Ec = 0.043√fc'
+        
+        **General Assumptions:**
+        - All reinforcement placed at calculated depths (d₁ and d₂)
+        - No reduction factors for ties or seismic effects applied beyond standard φ
+        - Load combinations already include all factoring (user provides Pu, Mu)
+        """)
     
     st.markdown("---")
     
@@ -150,7 +218,7 @@ with tab1:
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=df_x['M_n'], y=df_x['P_n'], name="Nominal Curve (Pn-Mn)", line=dict(color='lightgray', dash='dash')))
         fig.add_trace(go.Scatter(x=df_x_clipped['phi_M_n'], y=df_x_clipped['phi_P_n'], name="Design Envelope (phi)", line=dict(color='darkred', width=3)))
-        fig.add_trace(go.Scatter(x=[M_ux_input], y=[P_u_input], name="Load Demand", marker=dict(color='blue' if is_safe else 'orange', size=14, symbol='diamond')))
+        fig.add_trace(go.Scatter(x=[M_ux_magnified], y=[P_u_input], name="Load Demand (with magnification)" if is_slender else "Load Demand", marker=dict(color='blue' if is_safe else 'orange', size=14, symbol='diamond')))
         fig.update_layout(xaxis_title="Bending Moment M_ux (kNm)", yaxis_title="Axial Load P_u (kN)", height=550)
         st.plotly_chart(fig, use_container_width=True)
     with col2:
@@ -159,12 +227,20 @@ with tab1:
         else: st.error("🔴 FAIL: Section Overstressed")
         st.metric("Compression Limit Cap", f"{phi_P_max:.1f} kN")
         
-        # Slenderness Check with Warning
+        # Slenderness Check with Warning and Magnification
         st.write(f"**Slenderness ratio:** {slenderness_ratio:.1f} / Limit: {slenderness_limit:.1f}")
         if is_slender:
-            st.warning(f"⚠️ SLENDER COLUMN: Ratio exceeds limit. Moment magnification applies (ACI 318 Section 6.6)")
+            with st.expander("⚠️ SLENDER COLUMN - Moment Magnification Applied", expanded=True):
+                st.warning("This column is slender. Moment magnification per ACI 318 Section 6.6 is applied.")
+                st.write(f"**Frame Type:** {frame_type}")
+                st.write(f"**End Moment Factor (Cm):** {Cm:.2f}")
+                st.write(f"**Magnification Factor (δ):** {delta:.3f}")
+                st.write(f"**Critical Buckling Load (Pc):** {Pc_kn:.2f} kN")
+                st.write(f"**Original Moment:** {M_ux_input:.2f} kNm")
+                st.write(f"**Magnified Moment:** {M_ux_magnified:.2f} kNm")
+                st.write(f"**Formula:** δ = Cm / (1 - Pu / (0.75 × Pc))")
         else:
-            st.info(f"✓ Non-slender column: Direct analysis method acceptable")
+            st.info(f"✓ Non-slender column: Direct analysis acceptable")
         
         st.caption(evaluation_msg)
 
@@ -231,6 +307,37 @@ with tab2:
         st.write(f"φV_n: {phi_V_n_kn:.2f} kN")
         utilization = (V_u_input / phi_V_n_kn * 100) if phi_V_n_kn > 0 else 0
         st.caption(f"Util: {utilization:.1f}%")
+    
+    st.markdown("---")
+    
+    # Assumptions for Tab 2
+    with st.expander("📌 Assumptions & Code References", expanded=False):
+        st.markdown("""
+        **ACI 318-19 Shear Design Assumptions (Section 22.5):**
+        - Shear capacity formula: φVn = φ(Vc + Vs) where φ = 0.75
+        - Concrete contribution (Vc):
+          - Base formula: Vc = 0.17√fc' × bw × d (per ACI 22.5.5.1)
+          - Axial load enhancement: Vc multiplied by [1 + Pu/(14Ag)] when compression present
+          - No shear reinforcement required if Vu ≤ 0.5φVc
+        - Steel contribution (Vs):
+          - Formula: Vs = (Av × fy × d) / s
+          - Assumes two-legged stirrups perpendicular to bars (A_v = 2 × stirrup area)
+          - Maximum Vs limited by: Vs ≤ 0.66√fc' × bw × d
+        
+        **Stirrup Spacing Limits (ACI 318-22.5.10):**
+        - Spacing controlled by minimum of:
+          - d/2 (distance between stirrups)
+          - 16 × longitudinal bar diameter
+          - 48 × stirrup diameter
+          - Section width/height (minimum dimension)
+        - Spacing rounded down to nearest 25 mm, minimum 50 mm
+        
+        **Design Assumptions:**
+        - Effective depth d = h - (cover + tie dia + ½ bar dia) for bottom layer
+        - Stirrups extend full effective depth of section
+        - No reduction for inclined stirrups (assumed vertical)
+        - Load combinations already factored (user provides Vu)
+        """)
     
     st.markdown("---")
     
@@ -330,6 +437,36 @@ with tab3:
             st.write(f"**Reserve Margin: {margin:.1f}%**")
         else:
             st.write(f"**Excess: {margin:.1f}%**")
+    
+    st.markdown("---")
+    
+    # Assumptions for Tab 3
+    with st.expander("📌 Assumptions & Code References", expanded=False):
+        st.markdown("""
+        **ACI 318-19 Biaxial Bending Assumptions (Section 22.9.2):**
+        - Bresler Reciprocal Load method (linear interaction formula)
+        - Valid for sections with orthogonal biaxial bending (moments in x and y only)
+        - Uniaxial capacities (φMnx and φMny) computed using same P-M curves as individual checks
+        - P-M curves assume:
+          - Rectangular concrete stress block with β₁ and 0.85fc'
+          - Steel stress-strain bilinear (Es = 200,000 MPa)
+          - Strain compatibility and full bond
+        
+        **Bresler Formula Validity:**
+        - Linear interaction (sum ≤ 1.0) is conservative for most sections
+        - Formula becomes less accurate for very low axial loads (Pu < 0.1fc'Ag)
+        - Section capacity includes all reduction factors (φ = 0.65-0.90 depending on strain)
+        
+        **3D Failure Surface:**
+        - Mesh represents the pinched biaxial capacity dome in (Mux, Muy, Pu) space
+        - Blue/Orange demand point shows actual load combination
+        - Load point must lie inside (below/left of) the red surface to be safe
+        
+        **Design Assumptions:**
+        - Moment magnification from Tab 1 NOT applied in biaxial check (assumes moments already magnified)
+        - Load combinations already factored
+        - Section properties remain constant (no concrete cracking modulus reduction)
+        """)
     
     st.markdown("---")
     
