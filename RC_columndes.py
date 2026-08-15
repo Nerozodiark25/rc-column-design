@@ -59,6 +59,7 @@ def generate_pm_curve(width, depth, d_prime, d_eff, steel_top, steel_bot):
     c_arr = np.sort(np.append(c_arr, c_bal))
     
     curve_pts = []
+    balanced_point = None
     # Pure Tension
     P_ten = -f_y * (steel_top + steel_bot) / 1000.0
     curve_pts.append({'P_n': P_ten, 'M_n': 0.0, 'phi': 0.90, 'phi_P_n': 0.90 * P_ten, 'phi_M_n': 0.0})
@@ -82,8 +83,10 @@ def generate_pm_curve(width, depth, d_prime, d_eff, steel_top, steel_bot):
         
         e_tens = -e_s2
         phi_factor = 0.65 if e_tens <= eps_yield else (0.90 if e_tens >= 0.005 else 0.65 + 0.25 * (e_tens - eps_yield) / (0.005 - eps_yield))
-        
-        curve_pts.append({'P_n': P_nominal, 'M_n': M_nominal, 'phi': phi_factor, 'phi_P_n': phi_factor * P_nominal, 'phi_M_n': phi_factor * M_nominal})
+        point = {'P_n': P_nominal, 'M_n': M_nominal, 'phi': phi_factor, 'phi_P_n': phi_factor * P_nominal, 'phi_M_n': phi_factor * M_nominal}
+        curve_pts.append(point)
+        if np.isclose(c, c_bal, rtol=1e-9, atol=1e-6):
+            balanced_point = point.copy()
         
     # Pure Compression
     P_comp = (0.85 * f_c * ((width * depth) - (steel_top + steel_bot)) + f_y * (steel_top + steel_bot)) / 1000.0
@@ -91,15 +94,17 @@ def generate_pm_curve(width, depth, d_prime, d_eff, steel_top, steel_bot):
     
     res_df = pd.DataFrame(curve_pts).sort_values(by=['P_n']).reset_index(drop=True)
     p_cap = 0.80 * 0.65 * P_comp
-    return res_df, p_cap
+    if balanced_point is None:
+        balanced_point = {'P_n': np.nan, 'M_n': np.nan, 'phi_P_n': np.nan, 'phi_M_n': np.nan}
+    return res_df, p_cap, balanced_point
 
 # Generate Major Axis (X) Matrix Capacity Data
-df_x, phi_P_max = generate_pm_curve(b, h, d1, d2, A_s1, A_s2)
+df_x, phi_P_max, balanced_x = generate_pm_curve(b, h, d1, d2, A_s1, A_s2)
 
 # Generate Minor Axis (Y) Matrix Capacity Data (Flipped geometry parameters)
 d1_y = clear_cover + d_stirrup + (d_top / 2.0)
 d2_y = b - (clear_cover + d_stirrup + (d_bot / 2.0))
-df_y_curve, _ = generate_pm_curve(h, b, d1_y, d2_y, A_s1, A_s2)
+df_y_curve, _, balanced_y = generate_pm_curve(h, b, d1_y, d2_y, A_s1, A_s2)
 
 # Global Slenderness Calculations
 r = 0.30 * h 
@@ -216,10 +221,43 @@ with tab1:
     col1, col2 = st.columns([1, 0.5])
     with col1:
         fig = go.Figure()
-        fig.add_trace(go.Scatter(x=df_x['M_n'], y=df_x['P_n'], name="Nominal Curve (Pn-Mn)", line=dict(color='lightgray', dash='dash')))
-        fig.add_trace(go.Scatter(x=df_x_clipped['phi_M_n'], y=df_x_clipped['phi_P_n'], name="Design Envelope (phi)", line=dict(color='darkred', width=3)))
-        fig.add_trace(go.Scatter(x=[M_ux_magnified], y=[P_u_input], name="Load Demand (with magnification)" if is_slender else "Load Demand", marker=dict(color='blue' if is_safe else 'orange', size=14, symbol='diamond')))
-        fig.update_layout(xaxis_title="Bending Moment M_ux (kNm)", yaxis_title="Axial Load P_u (kN)", height=550)
+        fig.add_trace(go.Scatter(x=df_x['M_n'], y=df_x['P_n'], name="Nominal curve", line=dict(color='lightgray', dash='dash')))
+        fig.add_trace(go.Scatter(x=df_x_clipped['phi_M_n'], y=df_x_clipped['phi_P_n'], name="Design envelope", line=dict(color='darkred', width=3)))
+        fig.add_trace(go.Scatter(x=[balanced_x['M_n']], y=[balanced_x['P_n']], mode='markers', name='Bal. Nom', marker=dict(color='yellow', size=9, symbol='cross')))
+        fig.add_trace(go.Scatter(x=[balanced_x['phi_M_n']], y=[balanced_x['phi_P_n']], mode='markers', name='Bal. φ', marker=dict(color='yellow', size=9, symbol='cross')))
+        fig.add_trace(go.Scatter(x=[M_ux_magnified], y=[P_u_input], name="Demand load", marker=dict(color='blue' if is_safe else 'orange', size=14, symbol='diamond')))
+        fig.update_layout(
+            xaxis=dict(
+                title="Bending Moment M_ux (kNm)",
+                showgrid=True,
+                gridcolor='lightgray',
+                gridwidth=0.5,
+                zeroline=True,
+                zerolinecolor='lightgray',
+                zerolinewidth=1
+            ),
+            yaxis=dict(
+                title="Axial Load P_u (kN)",
+                showgrid=True,
+                gridcolor='lightgray',
+                gridwidth=0.5,
+                zeroline=True,
+                zerolinecolor='lightgray',
+                zerolinewidth=1
+            ),
+            height=550,
+            margin=dict(l=60, r=20, t=40, b=60),
+            legend=dict(
+                orientation="h",
+                x=0.5,
+                y=1.12,
+                xanchor="center",
+                yanchor="bottom",
+                font=dict(size=11),
+                bgcolor="rgba(0,0,0,0)",
+                borderwidth=0,
+            ),
+        )
         st.plotly_chart(fig, use_container_width=True)
     with col2:
         st.subheader("Uniaxial Status")
