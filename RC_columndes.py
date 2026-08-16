@@ -189,7 +189,10 @@ with tab1:
     with summary_col2:
         st.markdown("**Design Capacity Limits**")
         st.write(f"Max P_n (φ): {phi_P_max:.2f} kN")
-        st.write(f"Max M_ux (φ): {allowable_m_x:.2f} kNm")
+        if allowable_m_x > 0:
+            st.write(f"Max M_ux (φ): {allowable_m_x:.2f} kNm")
+        else:
+            st.write("Max M_ux (φ): N/A")
         if is_slender:
             st.write(f"Critical Pc: {Pc_kn:.2f} kN")
     with summary_col3:
