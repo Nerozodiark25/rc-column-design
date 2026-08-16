@@ -152,16 +152,28 @@ phi_m_arr = df_x['phi_M_n'].values
 df_x_clipped = df_x.copy()
 df_x_clipped['phi_P_n'] = df_x_clipped['phi_P_n'].clip(upper=phi_P_max)
 
+# Initialize so it always exists
+allowable_m_x = 0.0
+
 if P_u_input > phi_P_max or P_u_input < df_x['phi_P_n'].min():
-    is_safe, evaluation_msg = False, "Exceeds absolute code load limits."
+    is_safe = False
+    evaluation_msg = "Exceeds absolute code load limits."
 else:
     allowable_m_x = np.interp(P_u_input, phi_p_arr, phi_m_arr)
     is_safe = abs(M_ux_magnified) <= allowable_m_x
-    if is_safe:
-        evaluation_msg = f"Safe. Max Major Moment at this load is {allowable_m_x:.2f} kNm (after magnification: {M_ux_magnified:.2f} kNm)."
-    else:
-        evaluation_msg = f"Overstressed in Major Bending! Max limit is {allowable_m_x:.2f} kNm (after magnification: {M_ux_magnified:.2f} kNm)."
 
+    if is_safe:
+        evaluation_msg = (
+            f"Safe. Max Major Moment at this load is "
+            f"{allowable_m_x:.2f} kNm "
+            f"(after magnification: {M_ux_magnified:.2f} kNm)."
+        )
+    else:
+        evaluation_msg = (
+            f"Overstressed in Major Bending! Max limit is "
+            f"{allowable_m_x:.2f} kNm "
+            f"(after magnification: {M_ux_magnified:.2f} kNm)."
+        )
 # --- TAB 1 DISPLAY ---
 with tab1:
     # Results Summary Box
