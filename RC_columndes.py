@@ -427,7 +427,7 @@ with tab2:
     with col_calc:
         st.subheader("Shear Diagnostics")
         if is_shear_safe: st.success(f"🟢 PASS: Adequate under D{d_stirrup}-{s_final_design:.0f}")
-        else: st.error("🔴 FAIL: Shear Capacity Deficit!")
+        else: st.error("🔴 FAIL: Shear Capacity Exceeded!")
         st.metric("Shear Demand (Vu)", f"{V_u_input:.1f} kN")
         st.metric("Design Shear Capacity (phi Vn)", f"{phi_V_n_kn:.2f} kN")
 
